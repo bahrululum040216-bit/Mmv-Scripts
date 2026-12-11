@@ -1,0 +1,765 @@
+-- Choco Emote Wheel v5
+local CHOCO_RECOLOR_URL = "https://pastefy.app/yHGpwHrf/raw" -- REPLACE WITH YOUR NEW RAW LINK
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Stats = game:GetService("Stats")
+local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- SETTINGS
+local COIL_SOUND = "rbxasset://sounds/electronicpingshort.wav"
+local SPEED_COIL_ID = 99119158
+local SPEED_SOUND = "rbxassetid://99173388"
+local GRAVITY_MULT = 0.25
+local COIL_SPEED = 32
+local FLY_SPEED = 60
+local BAR_TIME = 0.7
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local function round(o, r)
+	new("UICorner", {CornerRadius = r or UDim.new(1, 0)}, o)
+end
+local function disconnect(list)
+	for _, c in ipairs(list) do c:Disconnect() end
+	table.clear(list)
+end
+local function humanoid()
+	return player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+end
+
+local On, Off, State = {}, {}, {}
+
+-- OLD SHIFT
+local shiftConns = {}
+On["Old Shift"] = function()
+	table.insert(shiftConns, RunService.RenderStepped:Connect(function()
+		local hum = humanoid()
+		if not hum then return end
+		local locked = UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+		hum.CameraOffset = locked and Vector3.new(0.9, 1.1, 0) or Vector3.zero
+	end))
+end
+Off["Old Shift"] = function()
+	disconnect(shiftConns)
+	local hum = humanoid()
+	if hum then hum.CameraOffset = Vector3.zero end
+end
+
+-- OLD VOICE
+local voiceConns = {}
+local function removeBubble()
+	local head = player.Character and player.Character:FindFirstChild("Head")
+	local b = head and head:FindFirstChild("CustomVoiceBubble")
+	if b then b:Destroy() end
+end
+On["Old Voice"] = function()
+	local function create(char)
+		local head = char:WaitForChild("Head", 5)
+		if not head or not State["Old Voice"] then return end
+		removeBubble()
+		local bb = new("BillboardGui", {Name = "CustomVoiceBubble", Size = UDim2.fromOffset(30, 30),
+			StudsOffset = Vector3.new(0, 2.2, 0), AlwaysOnTop = true, Adornee = head, Active = true}, head)
+		local btn = new("TextButton", {Size = UDim2.fromScale(1, 1), Text = "",
+			BackgroundColor3 = Color3.fromRGB(240, 240, 240)}, bb)
+		round(btn, UDim.new(0, 8))
+		local mic = new("ImageLabel", {Size = UDim2.fromOffset(18, 18), AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1,
+			Image = "rbxthumb://type=Asset&id=97664450574335&w=420&h=420"}, btn)
+		local slash = new("Frame", {Size = UDim2.fromOffset(18, 3), AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Rotation = -45, BorderSizePixel = 0,
+			BackgroundColor3 = Color3.fromRGB(215, 65, 65)}, btn)
+		round(slash)
+		table.insert(voiceConns, btn.Activated:Connect(function()
+			slash.Visible = not slash.Visible
+			mic.ImageColor3 = slash.Visible and Color3.new(1, 1, 1) or Color3.fromRGB(45, 180, 105)
+		end))
+	end
+	if player.Character then task.spawn(create, player.Character) end
+	table.insert(voiceConns, player.CharacterAdded:Connect(create))
+end
+Off["Old Voice"] = function()
+	disconnect(voiceConns)
+	removeBubble()
+end
+
+-- 2020 QUALITY
+local qConns, qOriginal, qEffects, qLights = {}, {}, {}, {}
+local qValues = {
+	GlobalShadows = false, Brightness = 2.12, ClockTime = 14, ExposureCompensation = 0,
+	Ambient = Color3.fromRGB(148, 148, 148), OutdoorAmbient = Color3.fromRGB(148, 148, 148),
+	FogStart = 100000, FogEnd = 100000, FogColor = Color3.new(1, 1, 1),
+	EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0,
+	ColorShift_Top = Color3.new(0, 0, 0), ColorShift_Bottom = Color3.new(0, 0, 0),
+}
+local function hideEffect(v)
+	if v:IsA("Atmosphere") or v:IsA("PostEffect") then
+		qEffects[v] = v.Parent
+		task.defer(function() if State["2020 Quality"] then v.Parent = nil end end)
+	end
+end
+local function hideLight(v)
+	if v:IsA("Light") and v.Enabled then
+		qLights[v] = true
+		v.Enabled = false
+	end
+end
+On["2020 Quality"] = function()
+	for k, v in pairs(qValues) do
+		pcall(function() qOriginal[k] = Lighting[k]; Lighting[k] = v end)
+	end
+	for _, v in ipairs(Lighting:GetChildren()) do hideEffect(v) end
+	for _, v in ipairs(workspace:GetDescendants()) do hideLight(v) end
+	table.insert(qConns, Lighting.ChildAdded:Connect(hideEffect))
+	table.insert(qConns, workspace.DescendantAdded:Connect(hideLight))
+end
+Off["2020 Quality"] = function()
+	disconnect(qConns)
+	for k, v in pairs(qOriginal) do pcall(function() Lighting[k] = v end) end
+	for e, p in pairs(qEffects) do pcall(function() e.Parent = p end) end
+	for l in pairs(qLights) do if l.Parent then l.Enabled = true end end
+	table.clear(qEffects)
+	table.clear(qLights)
+end
+
+-- TOOLS
+local function clean(tool)
+	for _, d in ipairs(tool:GetDescendants()) do
+		if d:IsA("LuaSourceContainer") or d:IsA("RemoteEvent") or d:IsA("RemoteFunction") or d:IsA("BodyMover") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.CanCollide, d.Massless, d.Anchored = false, true, false
+		end
+	end
+end
+
+local cache = {}
+local function scan()
+	for _, box in ipairs({player.Character, player:FindFirstChildOfClass("Backpack")}) do
+		for _, t in ipairs(box and box:GetChildren() or {}) do
+			if t:IsA("Tool") and not t:GetAttribute("Visual") then
+				for _, word in ipairs({"gun", "knife"}) do
+					if t.Name:lower():find(word) then
+						t.Archivable = true
+						local copy = t:Clone()
+						if copy then
+							clean(copy)
+							cache[word] = copy
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+local function basicTool(name, size, color)
+	local tool = new("Tool", {Name = name, CanBeDropped = false})
+	if size then
+		new("Part", {Name = "Handle", Size = size, Color = color, CanCollide = false, Massless = true}, tool)
+	else
+		tool.RequiresHandle = false
+	end
+	return tool
+end
+
+local function weaponTool(word)
+	scan()
+	if cache[word] then return cache[word]:Clone() end
+	if word == "gun" then
+		return basicTool("Gun", Vector3.new(0.3, 0.5, 1.6), Color3.fromRGB(60, 60, 65))
+	end
+	return basicTool("Knife", Vector3.new(0.15, 0.4, 1.8), Color3.fromRGB(200, 200, 210))
+end
+
+local function gearTool(id, name)
+	local ok, objs = pcall(function() return game:GetObjects("rbxassetid://" .. id) end)
+	local tool = ok and objs and objs[1]
+	if tool and not tool:IsA("Tool") then
+		tool = tool:FindFirstChildWhichIsA("Tool", true)
+	end
+	if not tool then
+		warn("Gear failed to load: " .. tostring(id))
+		return basicTool(name, Vector3.new(1, 1, 1), Color3.fromRGB(255, 200, 60))
+	end
+	clean(tool)
+	local handle = tool:FindFirstChild("Handle")
+	for _, p in ipairs(tool:GetDescendants()) do
+		if handle and p:IsA("BasePart") and p ~= handle then
+			new("WeldConstraint", {Part0 = handle, Part1 = p}, p)
+		end
+	end
+	tool.Name = name
+	return tool
+end
+
+local function shootEffect(tool)
+	local handle = tool:FindFirstChild("Handle")
+	if not handle then return end
+	local target = player:GetMouse().Hit.Position
+	local dist = (target - handle.Position).Magnitude
+	local beam = new("Part", {Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+		Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 230, 120),
+		Size = Vector3.new(0.1, 0.1, dist),
+		CFrame = CFrame.lookAt(handle.Position, target) * CFrame.new(0, 0, -dist / 2)}, workspace.CurrentCamera)
+	Debris:AddItem(beam, 0.1)
+end
+
+local function toolSound(tool)
+	local s = tool:FindFirstChildWhichIsA("Sound", true)
+	if not s then
+		local parent = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart", true) or tool
+		s = new("Sound", {SoundId = COIL_SOUND, Volume = 0.6}, parent)
+	end
+	return s
+end
+
+local function gravitySetup(tool)
+	local sound = toolSound(tool)
+	local original
+	local c1 = tool.Equipped:Connect(function()
+		original = original or workspace.Gravity
+		workspace.Gravity = original * GRAVITY_MULT
+		sound:Play()
+	end)
+	local c2 = tool.Unequipped:Connect(function()
+		if original then workspace.Gravity = original original = nil end
+		sound:Stop()
+	end)
+	return function()
+		c1:Disconnect() c2:Disconnect()
+		if original then workspace.Gravity = original original = nil end
+	end
+end
+
+local function speedSetup(tool)
+	local parent = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart", true) or tool
+	local sound = new("Sound", {Name = "SpeedCoilSound", SoundId = SPEED_SOUND, Volume = 1}, parent)
+	local original
+	local c1 = tool.Equipped:Connect(function()
+		local hum = humanoid()
+		if not hum then return end
+		original = original or hum.WalkSpeed
+		hum.WalkSpeed = COIL_SPEED
+		sound:Play()
+	end)
+	local c2 = tool.Unequipped:Connect(function()
+		local hum = humanoid()
+		if hum and original then hum.WalkSpeed = original end
+		original = nil
+		sound:Stop()
+	end)
+	return function()
+		c1:Disconnect() c2:Disconnect()
+		local hum = humanoid()
+		if hum and original then hum.WalkSpeed = original end
+		original = nil
+		sound:Destroy()
+	end
+end
+
+local function carpetSetup(tool)
+	local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart", true)
+	local trail
+	if handle then
+		local a0 = new("Attachment", {Position = Vector3.new(-1.5, 0, 0)}, handle)
+		local a1 = new("Attachment", {Position = Vector3.new(1.5, 0, 0)}, handle)
+		trail = new("Trail", {Attachment0 = a0, Attachment1 = a1, Lifetime = 1.2, Enabled = false,
+			LightEmission = 1, FaceCamera = true,
+			Transparency = NumberSequence.new(0, 1),
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+				ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 150, 0)),
+				ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 255, 0)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 255, 0)),
+				ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 170, 255)),
+				ColorSequenceKeypoint.new(0.83, Color3.fromRGB(110, 60, 255)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 200)),
+			})}, handle)
+	end
+	local flying, conn, bv, bg = false, nil, nil, nil
+	local function stop()
+		flying = false
+		if conn then conn:Disconnect() conn = nil end
+		if bv then bv:Destroy() bv = nil end
+		if bg then bg:Destroy() bg = nil end
+		local hum = humanoid()
+		if hum then hum.PlatformStand = false end
+		if trail then trail.Enabled = false end
+	end
+	local function start()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local hum = humanoid()
+		if not root or not hum then return end
+		flying = true
+		bv = new("BodyVelocity", {MaxForce = Vector3.one * 1e5, Velocity = Vector3.zero}, root)
+		bg = new("BodyGyro", {MaxTorque = Vector3.one * 1e5, P = 1e4, CFrame = root.CFrame}, root)
+		hum.PlatformStand = true
+		if trail then trail.Enabled = true end
+		hum.Died:Once(stop)
+		conn = RunService.RenderStepped:Connect(function()
+			local cam = workspace.CurrentCamera
+			local lv, rv = cam.CFrame.LookVector, cam.CFrame.RightVector
+			local md = hum.MoveDirection
+			local vel = Vector3.zero
+			if md.Magnitude > 0 then
+				local flatLook = Vector3.new(lv.X, 0, lv.Z)
+				local flatRight = Vector3.new(rv.X, 0, rv.Z)
+				flatLook = flatLook.Magnitude > 0.01 and flatLook.Unit or Vector3.new(0, 0, -1)
+				flatRight = flatRight.Magnitude > 0.01 and flatRight.Unit or Vector3.new(1, 0, 0)
+				vel = (lv * md:Dot(flatLook) + rv * md:Dot(flatRight)) * FLY_SPEED
+			end
+			bv.Velocity = vel
+			bg.CFrame = CFrame.lookAt(root.Position, root.Position + lv)
+		end)
+	end
+	local c1 = tool.Activated:Connect(function()
+		if flying then stop() else start() end
+	end)
+	local c2 = tool.Unequipped:Connect(stop)
+	return function()
+		stop()
+		c1:Disconnect() c2:Disconnect()
+	end
+end
+
+local function toolFeature(name, maker, onUse, setup)
+	local tool, cleanup, conn
+	local function give()
+		if cleanup then cleanup() cleanup = nil end
+		if tool then tool:Destroy() end
+		tool = maker()
+		tool:SetAttribute("Visual", true)
+		if onUse then
+			local t = tool
+			t.Activated:Connect(function() onUse(t) end)
+		end
+		if setup then cleanup = setup(tool) end
+		tool.Parent = player:WaitForChild("Backpack")
+	end
+	On[name] = function()
+		give()
+		conn = player.CharacterAdded:Connect(function()
+			task.wait(1)
+			if State[name] then give() end
+		end)
+	end
+	Off[name] = function()
+		if conn then conn:Disconnect() end
+		if cleanup then cleanup() cleanup = nil end
+		if tool then tool:Destroy() tool = nil end
+	end
+end
+
+toolFeature("Gun", function() return weaponTool("gun") end, shootEffect)
+toolFeature("Knife", function() return weaponTool("knife") end)
+toolFeature("Carpet", function() return gearTool(225921000, "Rainbow Magic Carpet") end, nil, carpetSetup)
+toolFeature("Gravity Coil", function() return gearTool(16688968, "Gravity Coil") end, nil, gravitySetup)
+toolFeature("Speed Coil", function() return gearTool(SPEED_COIL_ID, "Speed Coil") end, nil, speedSetup)
+toolFeature("Emote Tools", function() return basicTool("Emotes") end)
+
+-- INSTRUCTIONS
+local hintGui, hintConn
+local function hasItem(word)
+	for _, box in ipairs({player.Character, player:FindFirstChildOfClass("Backpack")}) do
+		for _, t in ipairs(box and box:GetChildren() or {}) do
+			if t:IsA("Tool") and not t:GetAttribute("Visual") and t.Name:lower():find(word) then
+				return true
+			end
+		end
+	end
+	return false
+end
+On["Instructions"] = function()
+	hintGui = new("ScreenGui", {Name = "MM2EventKillUI", ResetOnSpawn = false, IgnoreGuiInset = true}, playerGui)
+	local hint = new("TextLabel", {Size = UDim2.fromOffset(300, 20), Position = UDim2.new(0.5, -150, 0, 4),
+		BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), TextSize = 15,
+		Font = Enum.Font.GothamBold, TextStrokeTransparency = 0.4, Text = ""}, hintGui)
+	hintConn = RunService.Heartbeat:Connect(function()
+		local timer = workspace:FindFirstChild("RoundTimerPart")
+		local time = timer and timer:GetAttribute("Time")
+		local hum = humanoid()
+		local active = type(time) == "number" and time >= 0 and hum and hum.Health > 0
+		if active and hasItem("knife") then
+			hint.Text = "Press equip and near someone to stab"
+		elseif active and (hasItem("gun") or hasItem("revolver")) then
+			hint.Text = "Tap a player to shoot"
+		else
+			hint.Text = ""
+		end
+	end)
+end
+Off["Instructions"] = function()
+	hintConn:Disconnect()
+	hintGui:Destroy()
+end
+
+-- TIMER
+local timerGui
+On["Timer"] = function()
+	local g = new("ScreenGui", {Name = "TimerGui", ResetOnSpawn = false, IgnoreGuiInset = true}, playerGui)
+	timerGui = g
+	local label = new("TextLabel", {BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.07), Size = UDim2.fromOffset(300, 55),
+		Font = Enum.Font.SourceSansBold, TextSize = 37, TextColor3 = Color3.new(1, 1, 1), Text = ""}, g)
+	new("UIStroke", {Thickness = 1.1}, label)
+	task.spawn(function()
+		while g.Parent do
+			local part = workspace:FindFirstChild("RoundTimerPart")
+			local v = part and part:GetAttribute("Time")
+			if type(v) == "number" and v >= 0 then
+				v = math.floor(v)
+				label.Text = v < 60 and (v .. "s") or string.format("%dm %02ds", v // 60, v % 60)
+			else
+				label.Text = ""
+			end
+			task.wait(0.1)
+		end
+	end)
+end
+Off["Timer"] = function()
+	timerGui:Destroy()
+end
+
+-- UI
+local root = (gethui and gethui()) or game:GetService("CoreGui")
+local oldGui = root:FindFirstChild("ChocoWheel")
+if oldGui then oldGui:Destroy() end
+local gui = new("ScreenGui", {Name = "ChocoWheel", ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, root)
+local dark = Color3.fromRGB(30, 29, 34)
+local gray = Color3.fromRGB(60, 60, 65)
+local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+
+local function image(id)
+	return "rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420"
+end
+
+local inset = GuiService:GetGuiInset().Y
+local scale = math.min(1, (workspace.CurrentCamera.ViewportSize.Y - inset - 10) / 380)
+
+local wheel = new("Frame", {Size = UDim2.fromOffset(310, 310), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, -30 * scale), BackgroundColor3 = gray,
+	BackgroundTransparency = 0.5, Visible = false}, gui)
+round(wheel)
+local wheelScale = new("UIScale", {Scale = scale}, wheel)
+
+local wheelImage = new("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+	ZIndex = 0, Visible = false}, wheel)
+round(wheelImage)
+
+local cornerImage = new("ImageLabel", {Size = UDim2.fromOffset(80, 80), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, -30, 0, 30), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit,
+	ZIndex = 5, Visible = false}, wheel)
+
+local bar = new("TextLabel", {Size = UDim2.fromOffset(320, 34), AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 4 - inset), BackgroundColor3 = black, ZIndex = 10,
+	TextColor3 = white, Font = Enum.Font.GothamBold, TextSize = 14, Visible = false}, gui)
+round(bar, UDim.new(0, 10))
+
+local barId = 0
+local function showBar(name, status)
+	barId += 1
+	local id = barId
+	bar.Text = "Select : " .. name .. " || " .. status
+	bar.Visible = true
+	task.delay(BAR_TIME, function()
+		if id == barId then bar.Visible = false end
+	end)
+end
+
+local center = new("TextLabel", {Size = UDim2.fromOffset(130, 130), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(105, 105, 110),
+	TextColor3 = white, Font = Enum.Font.GothamBold, TextSize = 12, Text = "ADMIN PANEL"}, wheel)
+round(center)
+
+local PAGE_COUNT = 3
+local pages = {}
+for i = 1, PAGE_COUNT do
+	pages[i] = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = i == 1}, wheel)
+end
+
+local allButtons, slots = {}, {}
+
+local function circle(parent, text, size, position)
+	local b = new("TextButton", {Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = position, BackgroundColor3 = dark, TextColor3 = white,
+		Font = Enum.Font.GothamBold, TextSize = 11, TextWrapped = true, Text = text}, parent)
+	round(b)
+	table.insert(allButtons, b)
+	return b
+end
+
+local function slotPos(angle, radius)
+	local a = math.rad(angle)
+	return UDim2.new(0.5, math.sin(a) * radius, 0.5, -math.cos(a) * radius)
+end
+
+local function slot(page, angle, text)
+	local b = circle(pages[page], text, 76, slotPos(angle, 112))
+	table.insert(slots, {button = b, angle = angle})
+	return b
+end
+
+local function layout(radius, size, transparency)
+	for _, s in ipairs(slots) do
+		s.button.Size = UDim2.fromOffset(size, size)
+		s.button.Position = slotPos(s.angle, radius)
+		s.button.BackgroundTransparency = transparency
+	end
+end
+
+local function button(page, angle, name)
+	local b = slot(page, angle, name:upper())
+	local stroke = new("UIStroke", {Color = Color3.fromRGB(80, 220, 130), Thickness = 2,
+		Enabled = false, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, b)
+	b.Activated:Connect(function()
+		State[name] = not State[name]
+		local ok, err = pcall(State[name] and On[name] or Off[name])
+		if not ok then warn(err) State[name] = false end
+		stroke.Enabled = State[name]
+		showBar(name, State[name] and "Enable" or "Disable")
+	end)
+end
+
+local function action(page, angle, name, url)
+	local b = slot(page, angle, name:upper())
+	b.Activated:Connect(function()
+		local ok, err = pcall(function()
+			loadstring(game:HttpGet(url, true))()
+		end)
+		if not ok then warn(err) end
+		showBar(name, ok and "Executed" or "Failed")
+	end)
+end
+
+-- SIDE PANELS
+local panels = {}
+local function makePanel(titleText, height)
+	local p = new("Frame", {Size = UDim2.fromOffset(200, height), AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -8, 0.5, 0), BackgroundColor3 = gray, BackgroundTransparency = 0.3,
+		Visible = false}, gui)
+	round(p, UDim.new(0, 18))
+	new("UIScale", {Scale = math.min(1, scale + 0.1)}, p)
+	new("TextLabel", {Size = UDim2.fromOffset(145, 32), Position = UDim2.fromOffset(12, 10),
+		BackgroundTransparency = 1, Text = titleText, TextColor3 = white,
+		Font = Enum.Font.GothamBlack, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left}, p)
+	local x = new("TextButton", {Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -38, 0, 10),
+		BackgroundColor3 = dark, Text = "X", TextColor3 = white, Font = Enum.Font.GothamBold, TextSize = 14}, p)
+	round(x, UDim.new(0, 8))
+	x.Activated:Connect(function() p.Visible = false end)
+	table.insert(panels, p)
+	return p
+end
+
+local function showPanel(panel)
+	for _, p in ipairs(panels) do p.Visible = p == panel end
+end
+
+-- THEMES (change radius / size here if buttons do not fit the picture)
+local themePanel = makePanel("Themes For Ui", 262)
+local themes = {
+	{name = "Cinnamoroll", wheel = "115029191092889", corner = "86764521154264", radius = 108, size = 66,
+		bg = Color3.fromRGB(173, 216, 255), text = Color3.fromRGB(30, 60, 110)},
+	{name = "ChocoCat", wheel = "106102840913189", corner = "88326007118654", radius = 108, size = 66,
+		bg = Color3.fromRGB(40, 35, 38), text = Color3.fromRGB(140, 200, 255)},
+	{name = "My Melody", wheel = "103687472082982", corner = "131353629466902", radius = 108, size = 66,
+		bg = Color3.fromRGB(255, 182, 206), text = Color3.fromRGB(130, 30, 75)},
+	{name = "Pompompurin", wheel = "104467449557233", corner = "88408689202054", radius = 108, size = 66,
+		bg = Color3.fromRGB(255, 225, 130), text = Color3.fromRGB(110, 65, 20)},
+}
+
+local activeTheme
+local function applyTheme(theme)
+	activeTheme = activeTheme ~= theme and theme or nil
+	local t = activeTheme
+	wheelImage.Visible = t ~= nil
+	cornerImage.Visible = t ~= nil
+	wheelImage.Image = t and image(t.wheel) or ""
+	cornerImage.Image = t and image(t.corner) or ""
+	wheel.BackgroundTransparency = t and 1 or 0.5
+	layout(t and t.radius or 112, t and t.size or 76, t and 0.15 or 0)
+	bar.BackgroundColor3 = t and t.bg or black
+	bar.TextColor3 = t and t.text or white
+	showBar(theme.name .. " Themes", t and "Enable" or "Disable")
+end
+
+for i, theme in ipairs(themes) do
+	local b = new("TextButton", {Size = UDim2.fromOffset(176, 44), Position = UDim2.fromOffset(12, 56 + (i - 1) * 50),
+		BackgroundColor3 = theme.bg, TextColor3 = theme.text, Font = Enum.Font.GothamBold,
+		TextSize = 14, Text = theme.name .. " Themes"}, themePanel)
+	round(b, UDim.new(0, 12))
+	b.Activated:Connect(function() applyTheme(theme) end)
+end
+
+-- PAGE 1
+slot(1, -22.5, "CLOSE")
+local closeButton = slots[#slots].button
+button(1, 22.5, "Old Shift")
+button(1, 67.5, "Old Voice")
+button(1, 112.5, "2020 Quality")
+button(1, 157.5, "Gun")
+button(1, -157.5, "Knife")
+button(1, -112.5, "Carpet")
+button(1, -67.5, "Gravity Coil")
+
+-- PAGE 2
+button(2, -22.5, "Emote Tools")
+button(2, 22.5, "Instructions")
+button(2, 67.5, "Timer")
+button(2, 112.5, "Speed Coil")
+action(2, 157.5, "Sleight Gear", "https://pastefy.app/0qmEteio/raw")
+action(2, -157.5, "Zoen Panel", "https://pastefy.app/50GETvbv/raw")
+action(2, -112.5, "N0t_Seal Panel", "https://pastebin.com/raw/Usy6XyEw")
+action(2, -67.5, "HairDryer", "https://raw.githubusercontent.com/sc9redw/samxz/refs/heads/main/dollrite")
+
+-- PAGE 3
+action(3, -22.5, "Choco Recolor", CHOCO_RECOLOR_URL)
+action(3, 22.5, "N0t_Seal Recolor", "https://raw.githubusercontent.com/NotSeal99xk/NotSeal-Hub/refs/heads/main/NotSeal_HUB-1.lua")
+action(3, 67.5, "MicahFX Recolor", "https://pastebin.com/raw/gpdQuYvr")
+action(3, 112.5, "ShiftLock Custom", "https://pastefy.app/cXczkImO/raw")
+action(3, 157.5, "Kay Panel", "https://gist.githubusercontent.com/kaywxzstumblr/334ff80c087bf16b05e9485a13c8ce96/raw/d02ea328497c72dc896d56b4a90036cf1822be06/gistfile1.txt")
+action(3, -157.5, "Avatar Copier", "https://scriptblox.com/raw/Universal-Script-Avatar-Copier-231547")
+local themesButton = slot(3, -112.5, "THEMES UI")
+local colorButton = slot(3, -67.5, "BUTTON COLOR")
+
+-- PAGE SWITCHER
+local pageIndex = 1
+local pageLabel = new("TextLabel", {Size = UDim2.fromOffset(110, 30), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 174), BackgroundTransparency = 1, TextColor3 = white,
+	Font = Enum.Font.GothamBold, TextSize = 18, Text = "Page 1/" .. PAGE_COUNT}, wheel)
+new("UIStroke", {Color = black, Thickness = 2}, pageLabel)
+
+local function changePage(step)
+	pageIndex = (pageIndex - 1 + step) % PAGE_COUNT + 1
+	for i, p in ipairs(pages) do p.Visible = i == pageIndex end
+	pageLabel.Text = "Page " .. pageIndex .. "/" .. PAGE_COUNT
+end
+
+for _, info in ipairs({{"<", -1, -78}, {">", 1, 78}}) do
+	local b = circle(wheel, info[1], 38, UDim2.new(0.5, info[3], 0.5, 174))
+	b.TextSize = 20
+	b.Activated:Connect(function() changePage(info[2]) end)
+end
+
+-- OPEN BUTTON
+local openButton = new("TextButton", {Size = UDim2.fromOffset(48, 48), Position = UDim2.new(0, 15, 0.35, 0),
+	BackgroundColor3 = dark, Text = "Open", TextColor3 = white, Font = Enum.Font.GothamBold,
+	TextSize = 14, AutoButtonColor = false}, gui)
+round(openButton)
+new("UIStroke", {Color = black, Thickness = 1}, openButton)
+
+-- BUTTON COLOR
+local colorPanel = makePanel("Button Color", 220)
+local softColors = {
+	{"White", Color3.fromRGB(245, 245, 245)}, {"Black", Color3.fromRGB(78, 76, 84)},
+	{"Pink", Color3.fromRGB(255, 190, 214)}, {"Blue", Color3.fromRGB(176, 212, 255)},
+	{"Purple", Color3.fromRGB(208, 188, 250)}, {"Red", Color3.fromRGB(255, 158, 158)},
+	{"Orange", Color3.fromRGB(255, 196, 148)}, {"Yellow", Color3.fromRGB(255, 236, 160)},
+	{"Brown", Color3.fromRGB(196, 164, 138)},
+}
+local activeColor
+for i, item in ipairs(softColors) do
+	local name, color = item[1], item[2]
+	local textColor = name == "Black" and white or Color3.fromRGB(55, 45, 50)
+	local b = new("TextButton", {Size = UDim2.fromOffset(54, 46),
+		Position = UDim2.fromOffset(12 + (i - 1) % 3 * 61, 54 + (i - 1) // 3 * 53),
+		BackgroundColor3 = color, TextColor3 = textColor, Font = Enum.Font.GothamBold,
+		TextSize = 12, Text = name}, colorPanel)
+	round(b, UDim.new(0, 12))
+	b.Activated:Connect(function()
+		activeColor = activeColor ~= name and name or nil
+		for _, other in ipairs(allButtons) do
+			other.BackgroundColor3 = activeColor and color or dark
+			other.TextColor3 = activeColor and textColor or white
+		end
+		openButton.BackgroundColor3 = activeColor and color or dark
+		showBar(name .. " Color", activeColor and "Enable" or "Disable")
+	end)
+end
+
+themesButton.Activated:Connect(function() showPanel(themePanel) end)
+colorButton.Activated:Connect(function() showPanel(colorPanel) end)
+
+-- OPEN / CLOSE ANIMATION
+local busy = false
+local function tween(value, time, style, direction)
+	local t = TweenService:Create(wheelScale, TweenInfo.new(time, style, direction), {Scale = value})
+	t:Play()
+	t.Completed:Wait()
+end
+
+local function openWheel()
+	if busy then return end
+	busy = true
+	wheelScale.Scale = scale
+	wheel.Visible = true
+	tween(scale * 0.7, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	tween(scale, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	busy = false
+end
+
+local function closeWheel()
+	if busy then return end
+	busy = true
+	showPanel(nil)
+	barId += 1
+	bar.Visible = false
+	tween(scale * 0.6, 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	wheel.Visible = false
+	wheelScale.Scale = scale
+	busy = false
+end
+
+closeButton.Activated:Connect(closeWheel)
+
+-- DRAG OPEN BUTTON
+local dragInput, dragStart, startPos, moved
+openButton.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragInput, dragStart, startPos, moved = i, i.Position, openButton.Position, false
+	end
+end)
+local moveConn = UserInputService.InputChanged:Connect(function(i)
+	if not dragInput then return end
+	if i == dragInput or i.UserInputType == Enum.UserInputType.MouseMovement then
+		local d = i.Position - dragStart
+		if d.Magnitude > 8 then moved = true end
+		if moved then
+			openButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+				startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end
+end)
+local endConn = UserInputService.InputEnded:Connect(function(i)
+	if dragInput and (i == dragInput or i.UserInputType == Enum.UserInputType.MouseButton1) then
+		dragInput = nil
+		if not moved then
+			if wheel.Visible then closeWheel() else openWheel() end
+		end
+	end
+end)
+gui.Destroying:Connect(function()
+	moveConn:Disconnect()
+	endConn:Disconnect()
+end)
+
+task.spawn(function()
+	while gui.Parent do
+		scan()
+		local fps = math.floor(1 / RunService.RenderStepped:Wait())
+		local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+		center.Text = "ADMIN PANEL\nFPS: " .. fps .. " | PING: " .. (ok and math.floor(ping) or "?")
+		task.wait(0.5)
+	end
+end)
